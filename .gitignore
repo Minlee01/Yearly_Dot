@@ -1,0 +1,38 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+/docs
+# Kotlin 2.x 로컬 세션/에러 로그
+.kotlin
+
+# 기기별 IDE 상태
+/.idea/deploymentTargetSelector.xml
+/.idea/deviceManager.xml
+
+# 서명 키와 인증 정보
+*.jks
+*.keystore
+*.p12
+*.pem
+keystore.properties
+signing.properties
+google-services.json
+.env
+.env.*
+
+# 빌드 산출물 (서명된 APK/AAB)
+*.apk
+*.aab
+/app/release
