@@ -4,44 +4,30 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import com.example.yearlydot.ui.navigation.AppNavHost
 import com.example.yearlydot.ui.theme.YearlyDotTheme
+import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        // 위젯에서 열렸으면 그날 상세로 바로 이동한다. 화면 회전 등으로 복원될 때는 다시 이동하지 않는다.
+        val openDate = if (savedInstanceState == null) {
+            intent.getStringExtra(EXTRA_DATE)?.let(LocalDate::parse)
+        } else {
+            null
+        }
+
         setContent {
             YearlyDotTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
-                }
+                AppNavHost(openDate = openDate)
             }
         }
     }
-}
 
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
-
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    YearlyDotTheme {
-        Greeting("Android")
+    companion object {
+        const val EXTRA_DATE = "com.example.yearlydot.extra.DATE"
     }
 }

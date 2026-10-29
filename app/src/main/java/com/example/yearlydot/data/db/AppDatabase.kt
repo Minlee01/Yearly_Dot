@@ -11,4 +11,8 @@ import com.example.yearlydot.data.model.SpecialDay
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dayEntryDao(): DayEntryDao
     abstract fun specialDayDao(): SpecialDayDao
+
+    companion object {
+        const val NAME = "year_dots.db"
+    }
 }

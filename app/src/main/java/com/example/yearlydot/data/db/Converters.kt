@@ -5,8 +5,8 @@ import java.time.LocalDate
 
 class Converters {
     @TypeConverter
-    fun fromEpochDay(value: Long?): LocalDate? = value?.let(LocalDate::ofEpochDay)
+    fun fromEpochDay(value: Long): LocalDate = LocalDate.ofEpochDay(value)
 
     @TypeConverter
-    fun toEpochDay(date: LocalDate?): Long? = date?.toEpochDay()
+    fun toEpochDay(date: LocalDate): Long = date.toEpochDay()
 }
