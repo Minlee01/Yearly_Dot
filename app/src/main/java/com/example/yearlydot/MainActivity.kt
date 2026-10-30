@@ -10,6 +10,7 @@ import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
@@ -22,7 +23,15 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             YearlyDotTheme {
-                AppNavHost(openDate = openDate)
+                var showSplash by rememberSaveable { mutableStateOf(savedInstanceState == null && openDate == null) }
+                LaunchedEffect(Unit) {
+                    delay(1200)
+                    showSplash = false
+                }
+                Box {
+                    AppNavHost(openDate = openDate)   // 밑에서 미리 데이터를 불러 둔다
+                    AnimatedVisibility(visible = showSplash, exit = fadeOut()) { SplashContent() }
+                }
             }
         }
     }
