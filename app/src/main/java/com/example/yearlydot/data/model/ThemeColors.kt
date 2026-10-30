@@ -1,5 +1,7 @@
 package com.example.yearlydot.data.model
 
+import android.graphics.Color
+
 data class ThemeColors(
     val filled: Int,
     val empty: Int,
@@ -9,7 +11,7 @@ data class ThemeColors(
 ) {
     companion object {
         val Default = ThemeColors(
-            filled = 0xFF2E7D32.toInt(),
+            filled = Color.BLACK.toInt(),
             empty = 0xFFE0E0E0.toInt(),
             today = 0xFFFF7043.toInt(),
             specialBorder = 0xFFFFB300.toInt(),

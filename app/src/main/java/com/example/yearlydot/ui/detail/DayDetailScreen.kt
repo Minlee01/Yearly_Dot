@@ -10,13 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -30,8 +29,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.yearlydot.R
@@ -49,18 +46,19 @@ fun DayDetailScreen(
 ) {
     val specialDays by viewModel.specialDays.collectAsStateWithLifecycle()
 
-    // 화면을 나가거나 앱이 백그라운드로 가면 자동 저장
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.save() }
-
     DayDetailContent(
         date = viewModel.date,
         memo = viewModel.memo,
         isLoaded = viewModel.isLoaded,
         canEdit = viewModel.canEdit,
         specialDays = specialDays,
-        onBack = onBack,
         onMemoChange = viewModel::onMemoChange,
-        onDeleteMemo = viewModel::deleteMemo
+        // 취소는 시스템 뒤로가기와 같다: 저장하지 않고 닫는다
+        onCancel = onBack,
+        onSave = {
+            viewModel.save()
+            onBack()
+        }
     )
 }
 
@@ -72,29 +70,26 @@ fun DayDetailContent(
     isLoaded: Boolean,
     canEdit: Boolean,
     specialDays: List<SpecialDay>,
-    onBack: () -> Unit,
     onMemoChange: (String) -> Unit,
-    onDeleteMemo: () -> Unit
+    onCancel: () -> Unit,
+    onSave: () -> Unit
 ) {
     val formatter = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL) }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(date.format(formatter)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
-                    }
-                },
-                actions = {
-                    if (canEdit) {
-                        IconButton(onClick = onDeleteMemo, enabled = memo.isNotEmpty()) {
-                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete_memo))
-                        }
-                    }
-                }
-            )
+        topBar = { TopAppBar(title = { Text(date.format(formatter)) }) },
+        bottomBar = {
+            // 키보드가 올라와도 버튼이 키보드 바로 위에 보이게 한다
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .imePadding()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+                Button(onClick = onSave, enabled = canEdit && isLoaded) { Text(stringResource(R.string.save)) }
+            }
         }
     ) { padding ->
         Column(
@@ -102,7 +97,6 @@ fun DayDetailContent(
                 .fillMaxSize()
                 .padding(padding)
                 .consumeWindowInsets(padding)
-                .imePadding()
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -142,9 +136,9 @@ private fun DayDetailContentPreview() {
             isLoaded = true,
             canEdit = true,
             specialDays = PreviewSamples.specialDays.filter { it.date == LocalDate.of(2026, 10, 9) },
-            onBack = {},
             onMemoChange = {},
-            onDeleteMemo = {}
+            onCancel = {},
+            onSave = {}
         )
     }
 }
@@ -159,9 +153,9 @@ private fun DayDetailContentLockedPreview() {
             isLoaded = true,
             canEdit = false,
             specialDays = emptyList(),
-            onBack = {},
             onMemoChange = {},
-            onDeleteMemo = {}
+            onCancel = {},
+            onSave = {}
         )
     }
 }

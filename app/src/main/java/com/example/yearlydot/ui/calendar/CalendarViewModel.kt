@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.yearlydot.YearDotsApp
+import com.example.yearlydot.data.model.SpecialDay
 import com.example.yearlydot.data.model.ThemeColors
 import com.example.yearlydot.data.repository.DayRepository
 import com.example.yearlydot.data.repository.ThemeRepository
@@ -37,6 +38,13 @@ data class CalendarUiState(
     val colors: ThemeColors
 )
 
+/** 달력에서 고른 날의 기록 미리보기. 편집은 상세 화면에서만 한다. */
+data class SelectedDayState(
+    val date: LocalDate,
+    val memo: String,
+    val specialDays: List<SpecialDay>
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class CalendarViewModel(
     private val savedStateHandle: SavedStateHandle,
@@ -52,6 +60,23 @@ class CalendarViewModel(
         .getStateFlow(KEY_MONTH, YearMonth.now().toString())
         .map(YearMonth::parse)
         .stateIn(viewModelScope, SharingStarted.Eagerly, YearMonth.now())
+
+    // 처음에는 오늘을 고른 상태로 시작한다
+    private val selectedDate: StateFlow<LocalDate> = savedStateHandle
+        .getStateFlow(KEY_SELECTED, LocalDate.now().toString())
+        .map(LocalDate::parse)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LocalDate.now())
+
+    val selectedDay: StateFlow<SelectedDayState?> = selectedDate
+        .flatMapLatest { date ->
+            combine(
+                dayRepository.observeEntry(date),
+                dayRepository.observeSpecialDaysInRange(date, date)
+            ) { entry, specialDays ->
+                SelectedDayState(date, entry?.memo.orEmpty(), specialDays[date].orEmpty())
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val uiState: StateFlow<CalendarUiState?> = combine(month, today, ::Pair)
         .flatMapLatest { (month, today) ->
@@ -78,6 +103,10 @@ class CalendarViewModel(
 
     fun showNextMonth() = moveMonth(1)
 
+    fun selectDate(date: LocalDate) {
+        savedStateHandle[KEY_SELECTED] = date.toString()
+    }
+
     fun refreshToday() {
         today.value = LocalDate.now()
     }
@@ -88,6 +117,7 @@ class CalendarViewModel(
 
     companion object {
         private const val KEY_MONTH = "month"
+        private const val KEY_SELECTED = "selected"
 
         val Factory = viewModelFactory {
             initializer {

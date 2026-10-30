@@ -15,11 +15,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,12 +65,14 @@ import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
 
+/** 날짜를 탭하면 아래에 그날 기록을 보여 주고, 편집은 [onAddRecord]로 상세 화면에서만 한다. */
 @Composable
 fun CalendarScreen(
-    onDayClick: (LocalDate) -> Unit,
+    onAddRecord: (LocalDate) -> Unit,
     viewModel: CalendarViewModel = viewModel(factory = CalendarViewModel.Factory)
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val selectedDay by viewModel.selectedDay.collectAsStateWithLifecycle()
 
     LifecycleResumeEffect(viewModel) {
         viewModel.refreshToday()
@@ -71,9 +81,11 @@ fun CalendarScreen(
 
     CalendarContent(
         uiState = uiState,
+        selectedDay = selectedDay,
         onPreviousMonth = viewModel::showPreviousMonth,
         onNextMonth = viewModel::showNextMonth,
-        onDayClick = onDayClick
+        onDayClick = viewModel::selectDate,
+        onAddRecord = onAddRecord
     )
 }
 
@@ -81,9 +93,11 @@ fun CalendarScreen(
 @Composable
 fun CalendarContent(
     uiState: CalendarUiState?,
+    selectedDay: SelectedDayState?,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
-    onDayClick: (LocalDate) -> Unit
+    onDayClick: (LocalDate) -> Unit,
+    onAddRecord: (LocalDate) -> Unit
 ) {
     Scaffold(
         topBar = {
@@ -106,7 +120,8 @@ fun CalendarContent(
         Column(
             modifier = Modifier
                 .padding(padding)
-                .padding(horizontal = 8.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 8.dp, top = 16.dp, end = 8.dp)
         ) {
             WeekdayHeader(state.days.take(7).map { it.dayOfWeek })
             Spacer(Modifier.height(4.dp))
@@ -117,6 +132,7 @@ fun CalendarContent(
                             date = date,
                             inMonth = date.month == state.month.month,
                             isToday = date == state.today,
+                            isSelected = date == selectedDay?.date,
                             hasMemo = date in state.memoDates,
                             specialBorder = state.specialBorders[date],
                             colors = state.colors,
@@ -125,6 +141,45 @@ fun CalendarContent(
                     }
                 }
             }
+            selectedDay?.let { day ->
+                SelectedDayPanel(day = day, onAddRecord = { onAddRecord(day.date) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectedDayPanel(day: SelectedDayState, onAddRecord: () -> Unit) {
+    val formatter = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL) }
+    Column(
+        modifier = Modifier.padding(horizontal = 8.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        HorizontalDivider()
+        Text(day.date.format(formatter), style = MaterialTheme.typography.titleMedium)
+        day.specialDays.forEach { special ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = special.colorArgb?.let(::Color) ?: MaterialTheme.colorScheme.primary
+                )
+                Text(special.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+        if (day.memo.isNotEmpty()) {
+            Text(day.memo, style = MaterialTheme.typography.bodyMedium)
+        } else {
+            Text(
+                stringResource(R.string.calendar_no_memo),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        FilledTonalButton(onClick = onAddRecord, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.calendar_add_record))
         }
     }
 }
@@ -148,6 +203,7 @@ private fun RowScope.DayCell(
     date: LocalDate,
     inMonth: Boolean,
     isToday: Boolean,
+    isSelected: Boolean,
     hasMemo: Boolean,
     specialBorder: Int?,
     colors: ThemeColors,
@@ -161,10 +217,12 @@ private fun RowScope.DayCell(
         stringResource(R.string.calendar_has_memo).takeIf { hasMemo }
     ).joinToString(", ")
 
-    // 오늘은 테마의 오늘 색 원, 특별한 날은 테두리로 구분한다(NFR-07)
+    // 오늘은 테마의 오늘 색 원, 고른 날은 옅은 원, 특별한 날은 테두리로 구분한다(NFR-07)
     val todayColor = Color(colors.today)
+    val selectedColor = MaterialTheme.colorScheme.secondaryContainer
     val textColor = when {
         isToday -> if (todayColor.luminance() > 0.5f) Color.Black else Color.White
+        isSelected -> MaterialTheme.colorScheme.onSecondaryContainer
         else -> MaterialTheme.colorScheme.onSurface
     }
 
@@ -175,7 +233,13 @@ private fun RowScope.DayCell(
             .padding(3.dp)
             .alpha(if (inMonth) 1f else 0.4f)
             .clip(CircleShape)
-            .then(if (isToday) Modifier.background(todayColor) else Modifier)
+            .then(
+                when {
+                    isToday -> Modifier.background(todayColor)
+                    isSelected -> Modifier.background(selectedColor)
+                    else -> Modifier
+                }
+            )
             .then(if (specialBorder != null) Modifier.border(2.dp, Color(specialBorder), CircleShape) else Modifier)
             .clickable(onClick = onClick)
             .clearAndSetSemantics { contentDescription = description },
@@ -202,8 +266,8 @@ private fun RowScope.DayCell(
     }
 }
 
-@Preview(name = "Light", showBackground = true)
-@Preview(name = "Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Light", showBackground = true, heightDp = 900)
+@Preview(name = "Dark", showBackground = true, heightDp = 900, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun CalendarContentPreview() {
     val month = YearMonth.from(PreviewSamples.today)
@@ -218,9 +282,15 @@ private fun CalendarContentPreview() {
                 specialBorders = PreviewSamples.specialBorders,
                 colors = PreviewSamples.colors
             ),
+            selectedDay = SelectedDayState(
+                date = LocalDate.of(2026, 10, 9),
+                memo = "한글날, 오랜만에 산책했다.",
+                specialDays = PreviewSamples.specialDays.filter { it.date == LocalDate.of(2026, 10, 9) }
+            ),
             onPreviousMonth = {},
             onNextMonth = {},
-            onDayClick = {}
+            onDayClick = {},
+            onAddRecord = {}
         )
     }
 }

@@ -94,7 +94,7 @@ fun DotCell(
     description: String? = null,
     onClick: (() -> Unit)? = null
 ) {
-    val shape = if (isToday) CircleShape else RoundedCornerShape(3.dp)
+    val shape =RoundedCornerShape(3.dp)
     val fill = when {
         isToday -> colors.today
         filled -> colors.filled

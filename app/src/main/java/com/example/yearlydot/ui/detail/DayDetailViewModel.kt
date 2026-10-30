@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 class DayDetailViewModel(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     private val dayRepository: DayRepository,
     private val saveScope: CoroutineScope
 ) : ViewModel() {
@@ -49,21 +49,20 @@ class DayDetailViewModel(
     init {
         viewModelScope.launch {
             savedMemo = dayRepository.observeEntry(date).first()?.memo.orEmpty()
-            memo = savedMemo
+            // 프로세스가 종료됐다 복원되면 저장하지 않은 입력을 이어서 보여 준다
+            memo = savedStateHandle.get<String>(KEY_DRAFT) ?: savedMemo
             isLoaded = true
         }
     }
 
     fun onMemoChange(value: String) {
-        if (canEdit && isLoaded) memo = value
+        if (!canEdit || !isLoaded) return
+        memo = value
+        savedStateHandle[KEY_DRAFT] = value
     }
 
-    fun deleteMemo() {
-        onMemoChange("")
-        save()
-    }
-
-    // 빈 메모는 Repository에서 행 삭제로 처리된다
+    // 자동 저장하지 않고 "저장" 버튼에서만 저장한다. 빈 메모는 Repository에서 행 삭제로 처리된다.
+    // 화면이 바로 닫혀도 저장이 끝나도록 앱 범위 스코프에서 실행한다.
     fun save() {
         if (!canEdit || !isLoaded || memo == savedMemo) return
         val toSave = memo
@@ -71,13 +70,10 @@ class DayDetailViewModel(
         saveScope.launch { dayRepository.saveMemo(date, toSave) }
     }
 
-    override fun onCleared() {
-        save()
-    }
-
     companion object {
         const val ARG_DATE = "date"
         const val ARG_ALLOW_FUTURE = "allowFuture"
+        private const val KEY_DRAFT = "draft"
 
         val Factory = viewModelFactory {
             initializer {

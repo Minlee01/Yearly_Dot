@@ -100,8 +100,8 @@ fun AppNavHost(
                 HomeScreen(onDayClick = { navController.navigate(dayRoute(it)) })
             }
             composable(Tab.Calendar.route) {
-                // 달력에서 들어온 경우에만 미래 날짜 메모를 허용한다(FR-17, FR-19)
-                CalendarScreen(onDayClick = { navController.navigate(dayRoute(it, allowFuture = true)) })
+                // 달력의 "기록하러 가기"로 들어온 경우에만 미래 날짜 메모를 허용한다(FR-17, FR-19)
+                CalendarScreen(onAddRecord = { navController.navigate(dayRoute(it, allowFuture = true)) })
             }
             composable(Tab.Special.route) { SpecialDayScreen() }
             composable(Tab.Settings.route) { SettingsScreen() }
