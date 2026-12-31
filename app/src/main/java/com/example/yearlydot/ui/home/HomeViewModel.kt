@@ -46,7 +46,7 @@ class HomeViewModel(
                     today = date,
                     progress = YearGridCalculator.progress(date),
                     colors = colors,
-                    specialBorders = specialBorderColors(specialDays, colors.specialBorder)
+                    specialBorders = specialBorderColors(specialDays)
                 )
             }
         }

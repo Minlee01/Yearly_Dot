@@ -11,10 +11,15 @@ class ThemeRepository(
 ) {
     val themeColors: Flow<ThemeColors> = themePrefs.themeColors
 
+    val recentThemes: Flow<List<ThemeColors>> = themePrefs.recentThemes
+
     suspend fun setThemeColors(colors: ThemeColors) = updateThemeColors { colors }
 
     suspend fun updateThemeColors(transform: (ThemeColors) -> ThemeColors) {
         themePrefs.update(transform)
         widgetUpdater.updateAll()
     }
+
+    // 이력은 위젯에 보이지 않으므로 위젯 갱신을 요청하지 않는다
+    suspend fun addRecentTheme(colors: ThemeColors) = themePrefs.addRecentTheme(colors)
 }

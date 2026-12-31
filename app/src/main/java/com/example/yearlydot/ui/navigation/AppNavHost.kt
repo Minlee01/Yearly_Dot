@@ -14,7 +14,6 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -49,19 +48,11 @@ private enum class Tab(val route: String, @param:StringRes val label: Int, val i
 
 private const val DAY_ROUTE = "day/{$ARG_DATE}?$ARG_ALLOW_FUTURE={$ARG_ALLOW_FUTURE}"
 
-// allowFuture: 달력에서 진입한 경우에만 미래 날짜 메모를 허용한다(FR-19)
+// allowFuture: 달력에서 진입한 경우에만 미래 날짜 메모를 허용
 fun dayRoute(date: LocalDate, allowFuture: Boolean = false) = "day/$date?$ARG_ALLOW_FUTURE=$allowFuture"
 
-/** @param openDate 시작하자마자 열 상세 날짜(위젯 탭) */
 @Composable
-fun AppNavHost(
-    openDate: LocalDate? = null,
-    navController: NavHostController = rememberNavController()
-) {
-    LaunchedEffect(openDate) {
-        if (openDate != null) navController.navigate(dayRoute(openDate))
-    }
-
+fun AppNavHost(navController: NavHostController = rememberNavController()) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val currentTab = Tab.entries.firstOrNull { currentDestination.isOn(it) }
@@ -101,7 +92,7 @@ fun AppNavHost(
             }
             composable(Tab.Calendar.route) {
                 // 달력의 "기록하러 가기"로 들어온 경우에만 미래 날짜 메모를 허용한다(FR-17, FR-19)
-                CalendarScreen(onAddRecord = { navController.navigate(dayRoute(it, allowFuture = true)) })
+                CalendarScreen(onOpenRecord = { navController.navigate(dayRoute(it, allowFuture = true)) })
             }
             composable(Tab.Special.route) { SpecialDayScreen() }
             composable(Tab.Settings.route) { SettingsScreen() }

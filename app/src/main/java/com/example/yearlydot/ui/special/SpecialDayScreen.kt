@@ -2,6 +2,24 @@ package com.example.yearlydot.ui.special
 
 import android.content.res.Configuration
 import androidx.compose.foundation.border
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import java.time.LocalDate
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.yearlydot.R
+import com.example.yearlydot.data.model.DEFAULT_SPECIAL_BORDER_COLOR
 import com.example.yearlydot.data.model.SpecialDay
 import com.example.yearlydot.ui.PreviewSamples
 import com.example.yearlydot.ui.components.ColorPicker
@@ -69,11 +88,16 @@ import java.time.format.FormatStyle
 @Composable
 fun SpecialDayScreen(viewModel: SpecialDayViewModel = viewModel(factory = SpecialDayViewModel.Factory)) {
     val specialDays by viewModel.specialDays.collectAsStateWithLifecycle()
-    val defaultBorder by viewModel.defaultBorder.collectAsStateWithLifecycle()
+    var today by remember { mutableStateOf(LocalDate.now()) }
+    LifecycleResumeEffect(Unit) {
+        today = LocalDate.now()   // 자정을 넘겨 돌아오면 D-day를 다시 센다
+        onPauseOrDispose { }
+    }
 
     SpecialDayContent(
         specialDays = specialDays,
-        defaultBorder = defaultBorder,
+        today = today,
+        defaultBorder = DEFAULT_SPECIAL_BORDER_COLOR,
         onAdd = viewModel::startAdd,
         onEdit = viewModel::startEdit
     )
@@ -89,19 +113,50 @@ fun SpecialDayScreen(viewModel: SpecialDayViewModel = viewModel(factory = Specia
     }
 }
 
-/** @param specialDays 날짜순 목록. null은 불러오는 중 */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * 저장한 날이 많아져도 찾기 쉽게: 다가오는 날을 먼저 월별로, 지난 날은 접어서 연도별로 보여 주고 이름 검색을 둔다.
+ * @param specialDays 날짜순 목록. null은 불러오는 중
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun SpecialDayContent(
     specialDays: List<SpecialDay>?,
+    today: LocalDate,
     defaultBorder: Int,
     onAdd: () -> Unit,
     onEdit: (SpecialDay) -> Unit
 ) {
-    val formatter = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var pastExpanded by rememberSaveable { mutableStateOf(false) }
+    val groups = remember(specialDays, today, query) {
+        specialDays?.let { groupSpecialDays(it, today, query) }
+    }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.tab_special)) }) },
+        topBar = {
+            TopAppBar(
+                title = {
+                    if (searching) {
+                        SearchField(query = query, onQueryChange = { query = it })
+                    } else {
+                        Text(stringResource(R.string.tab_special))
+                    }
+                },
+                actions = {
+                    if (searching) {
+                        IconButton(onClick = {
+                            searching = false
+                            query = ""
+                        }) { Icon(Icons.Default.Close, stringResource(R.string.close)) }
+                    } else if (!specialDays.isNullOrEmpty()) {
+                        IconButton(onClick = { searching = true }) {
+                            Icon(Icons.Default.Search, stringResource(R.string.special_search))
+                        }
+                    }
+                }
+            )
+        },
         floatingActionButton = {
             FloatingActionButton(onClick = onAdd) {
                 Icon(Icons.Default.Add, contentDescription = stringResource(R.string.special_add))
@@ -109,25 +164,54 @@ fun SpecialDayContent(
         }
     ) { padding ->
         val days = specialDays ?: return@Scaffold
-        if (days.isEmpty()) {
+        val grouped = groups ?: return@Scaffold
+        if (days.isEmpty() || grouped.isEmpty) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
                 contentAlignment = Alignment.Center
             ) {
-                Text(stringResource(R.string.special_empty))
+                Text(
+                    stringResource(if (days.isEmpty()) R.string.special_empty else R.string.special_no_result),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-        } else {
-            LazyColumn(modifier = Modifier.padding(padding)) {
-                items(days, key = { it.id }) { day ->
-                    SpecialDayItem(
-                        day = day,
-                        borderColor = day.colorArgb ?: defaultBorder,
-                        dateText = day.date.format(formatter),
-                        onClick = { onEdit(day) }
+            return@Scaffold
+        }
+        // 검색 중에는 지난 날도 펼쳐서 결과를 바로 보여 준다
+        val showPast = pastExpanded || query.isNotBlank()
+
+        LazyColumn(
+            modifier = Modifier.padding(padding),
+            contentPadding = PaddingValues(bottom = 88.dp)   // FAB에 마지막 줄이 가리지 않게
+        ) {
+            grouped.upcoming.forEach { (month, rows) ->
+                stickyHeader(key = "m$month") {
+                    SectionHeader(stringResource(R.string.calendar_title, month.year, month.monthValue))
+                }
+                items(rows, key = { "u${it.day.id}" }) { row ->
+                    SpecialDayItem(row, row.day.colorArgb ?: defaultBorder, onClick = { onEdit(row.day) })
+                }
+            }
+            if (grouped.pastCount > 0) {
+                item(key = "past") {
+                    PastToggle(
+                        count = grouped.pastCount,
+                        expanded = showPast,
+                        onToggle = { pastExpanded = !pastExpanded },
+                        enabled = query.isBlank()
                     )
-                    HorizontalDivider()
+                }
+                if (showPast) {
+                    grouped.past.forEach { (year, rows) ->
+                        stickyHeader(key = "y$year") {
+                            SectionHeader(stringResource(R.string.special_year_header, year))
+                        }
+                        items(rows, key = { "p${it.day.id}" }) { row ->
+                            SpecialDayItem(row, row.day.colorArgb ?: defaultBorder, onClick = { onEdit(row.day) })
+                        }
+                    }
                 }
             }
         }
@@ -135,11 +219,84 @@ fun SpecialDayContent(
 }
 
 @Composable
-private fun SpecialDayItem(day: SpecialDay, borderColor: Int, dateText: String, onClick: () -> Unit) {
+private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    val style = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface)
+    BasicTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        singleLine = true,
+        textStyle = style,
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(focusRequester),
+        decorationBox = { inner ->
+            Box {
+                if (query.isEmpty()) {
+                    Text(
+                        stringResource(R.string.special_search_hint),
+                        style = style,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                inner()
+            }
+        }
+    )
+}
+
+@Composable
+private fun SectionHeader(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp)
+    )
+}
+
+@Composable
+private fun PastToggle(count: Int, expanded: Boolean, enabled: Boolean, onToggle: () -> Unit) {
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
+    Column {
+        HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = enabled, onClick = onToggle)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            Text(stringResource(R.string.special_past), style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                count.toString(),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.weight(1f))
+            Icon(
+                Icons.Default.KeyboardArrowDown,
+                contentDescription = null,
+                modifier = Modifier.rotate(rotation)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpecialDayItem(row: SpecialDayRow, borderColor: Int, onClick: () -> Unit) {
+    val formatter = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
+    val dateText = row.date.format(formatter)
     val repeatLabel = stringResource(R.string.special_repeat_badge)
     ListItem(
-        headlineContent = { Text(day.title) },
-        supportingContent = { Text(if (day.repeatYearly) "$dateText · $repeatLabel" else dateText) },
+        headlineContent = { Text(row.day.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = { Text(if (row.day.repeatYearly) "$dateText · $repeatLabel" else dateText) },
         // 그리드와 같은 모양(테두리 원)으로 색을 보여 준다
         leadingContent = {
             Box(
@@ -147,6 +304,20 @@ private fun SpecialDayItem(day: SpecialDay, borderColor: Int, dateText: String, 
                     .size(24.dp)
                     .border(3.dp, Color(borderColor), CircleShape)
             )
+        },
+        trailingContent = {
+            when {
+                row.daysUntil == 0L -> Text(
+                    stringResource(R.string.special_today),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                row.daysUntil > 0 -> Text(
+                    stringResource(R.string.special_dday, row.daysUntil),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         },
         modifier = Modifier.clickable(onClick = onClick)
     )
@@ -247,8 +418,7 @@ private fun SpecialDayEditor(
         Text(stringResource(R.string.special_color), style = MaterialTheme.typography.titleSmall)
         ColorPicker(
             selected = draft.colorArgb,
-            onSelect = { color -> onChange { it.copy(colorArgb = color) } },
-            onSelectDefault = { onChange { it.copy(colorArgb = null) } }
+            onSelect = { color -> onChange { it.copy(colorArgb = color) } }
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!draft.isNew) {
@@ -271,7 +441,8 @@ private fun SpecialDayContentPreview() {
     YearlyDotTheme(dynamicColor = false) {
         SpecialDayContent(
             specialDays = PreviewSamples.specialDays,
-            defaultBorder = PreviewSamples.colors.specialBorder,
+            today = PreviewSamples.today,
+            defaultBorder = DEFAULT_SPECIAL_BORDER_COLOR,
             onAdd = {},
             onEdit = {}
         )
@@ -282,7 +453,7 @@ private fun SpecialDayContentPreview() {
 @Composable
 private fun SpecialDayContentEmptyPreview() {
     YearlyDotTheme(dynamicColor = false) {
-        SpecialDayContent(specialDays = emptyList(), defaultBorder = PreviewSamples.colors.specialBorder, onAdd = {}, onEdit = {})
+        SpecialDayContent(specialDays = emptyList(), today = PreviewSamples.today, defaultBorder = DEFAULT_SPECIAL_BORDER_COLOR, onAdd = {}, onEdit = {})
     }
 }
 
@@ -293,7 +464,7 @@ private fun SpecialDayEditorPreview() {
     YearlyDotTheme(dynamicColor = false) {
         Surface {
             SpecialDayEditor(
-                draft = SpecialDayDraft(day.id, day.date, day.title, day.colorArgb, day.repeatYearly),
+                draft = SpecialDayDraft(day.id, day.date, day.title, day.colorArgb ?: DEFAULT_SPECIAL_BORDER_COLOR, day.repeatYearly),
                 onChange = {},
                 onPickDate = {},
                 onSave = {},

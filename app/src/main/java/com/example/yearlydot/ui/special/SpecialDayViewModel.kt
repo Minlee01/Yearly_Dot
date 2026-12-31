@@ -9,13 +9,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.yearlydot.YearDotsApp
+import com.example.yearlydot.data.model.DEFAULT_SPECIAL_BORDER_COLOR
 import com.example.yearlydot.data.model.SpecialDay
-import com.example.yearlydot.data.model.ThemeColors
 import com.example.yearlydot.data.repository.DayRepository
-import com.example.yearlydot.data.repository.ThemeRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -25,7 +23,7 @@ data class SpecialDayDraft(
     val id: Long = 0,
     val date: LocalDate,
     val title: String = "",
-    val colorArgb: Int? = null,
+    val colorArgb: Int = DEFAULT_SPECIAL_BORDER_COLOR,
     val repeatYearly: Boolean = false
 ) {
     val isNew: Boolean get() = id == 0L
@@ -34,19 +32,11 @@ data class SpecialDayDraft(
     fun toSpecialDay() = SpecialDay(id, date, title.trim(), colorArgb, repeatYearly)
 }
 
-class SpecialDayViewModel(
-    private val dayRepository: DayRepository,
-    themeRepository: ThemeRepository
-) : ViewModel() {
+class SpecialDayViewModel(private val dayRepository: DayRepository) : ViewModel() {
 
     // 날짜순(FR-14). null은 아직 불러오는 중
     val specialDays: StateFlow<List<SpecialDay>?> = dayRepository.observeSpecialDays()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    // 색을 지정하지 않은 특별한 날에 쓰는 테마 테두리 색
-    val defaultBorder: StateFlow<Int> = themeRepository.themeColors
-        .map { it.specialBorder }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeColors.Default.specialBorder)
 
     var draft by mutableStateOf<SpecialDayDraft?>(null)
         private set
@@ -56,7 +46,7 @@ class SpecialDayViewModel(
     }
 
     fun startEdit(day: SpecialDay) {
-        draft = SpecialDayDraft(day.id, day.date, day.title, day.colorArgb, day.repeatYearly)
+        draft = SpecialDayDraft(day.id, day.date, day.title, day.colorArgb ?: DEFAULT_SPECIAL_BORDER_COLOR, day.repeatYearly)
     }
 
     fun updateDraft(transform: (SpecialDayDraft) -> SpecialDayDraft) {
@@ -89,7 +79,7 @@ class SpecialDayViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as YearDotsApp).container
-                SpecialDayViewModel(container.dayRepository, container.themeRepository)
+                SpecialDayViewModel(container.dayRepository)
             }
         }
     }

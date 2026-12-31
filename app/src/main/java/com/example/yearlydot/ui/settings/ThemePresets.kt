@@ -12,15 +12,15 @@ data class ThemePreset(
 
 val ThemePresets: List<ThemePreset> = listOf(
     ThemePreset(ThemeColors.Default.presetId!!, R.string.preset_default, ThemeColors.Default),
-    preset("ocean", R.string.preset_ocean, filled = 0xFF1E88E5, empty = 0xFFBBDEFB, today = 0xFFFDD835, special = 0xFFF4511E),
-    preset("sunset", R.string.preset_sunset, filled = 0xFFF4511E, empty = 0xFFFFCDD2, today = 0xFF8E24AA, special = 0xFF3949AB),
-    preset("forest", R.string.preset_forest, filled = 0xFF00897B, empty = 0xFFC8E6C9, today = 0xFFFFB300, special = 0xFF5E35B1),
-    preset("mono", R.string.preset_mono, filled = 0xFF424242, empty = 0xFFE0E0E0, today = 0xFFE53935, special = 0xFFFFB300)
+    preset("1", R.string.preset_1, filled = 0xFFD9AB9A, empty = 0xFFD9D0C7, today = 0xFFD98977),
+    preset("sunset", R.string.preset_2, filled = 0xFFDDB4ED, empty = 0xFFB29CBA, today = 0xFF795687),
+    preset("forest", R.string.preset_3, filled = 0xFFB2DFDB, empty = 0xFFE0E0E0, today = 0xFF00ACC1),
+    preset("mono", R.string.preset_default, filled = 0xFF757575, empty = 0xFFE0E0E0, today = 0xFFBDBDBD)
 )
 
-private fun preset(id: String, @StringRes name: Int, filled: Long, empty: Long, today: Long, special: Long) =
+private fun preset(id: String, @StringRes name: Int, filled: Long, empty: Long, today: Long) =
     ThemePreset(
         id = id,
         name = name,
-        colors = ThemeColors(filled.toInt(), empty.toInt(), today.toInt(), special.toInt(), presetId = id)
+        colors = ThemeColors(filled.toInt(), empty.toInt(), today.toInt(), presetId = id)
     )

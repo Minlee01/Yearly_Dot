@@ -6,7 +6,7 @@ import androidx.room.TypeConverters
 import com.example.yearlydot.data.model.DayEntry
 import com.example.yearlydot.data.model.SpecialDay
 
-@Database(entities = [DayEntry::class, SpecialDay::class], version = 1)
+@Database(entities = [DayEntry::class, SpecialDay::class], version = AppDatabase.VERSION)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dayEntryDao(): DayEntryDao
@@ -14,5 +14,8 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         const val NAME = "year_dots.db"
+
+        // 엔티티를 바꾸면 VERSION을 올리고 Migrations.kt에 변환 코드를 함께 추가한다(docs/claude.md)
+        const val VERSION = 2
     }
 }

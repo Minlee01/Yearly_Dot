@@ -28,25 +28,110 @@
 
     <string name="settings_preview">미리보기</string>
     <string name="settings_presets">프리셋 테마</string>
+    <string name="settings_recent">최근 조합</string>
+    <string name="settings_recent_item">최근 조합 %1$d</string>
     <string name="settings_colors">칸 색</string>
     <string name="color_filled">채운 칸</string>
     <string name="color_empty">빈 칸</string>
     <string name="color_today">오늘</string>
     <string name="color_special">특별한 날 테두리</string>
-    <string name="color_default">기본</string>
+    <string name="color_brightness">밝기</string>
     <string name="preset_default">기본</string>
-    <string name="preset_ocean">바다</string>
-    <string name="preset_sunset">노을</string>
-    <string name="preset_forest">숲</string>
-    <string name="preset_mono">모노</string>
+    <string name="preset_1">1</string>
+    <string name="preset_2">2</string>
+    <string name="preset_3">3</string>
+    <string name="preset_4">4</string>
+    <string name="preset_5">5</string>
+    <string name="preset_def">모노</string>
 
     <string name="save">저장</string>
     <string name="delete">삭제</string>
     <string name="cancel">취소</string>
+    <string name="apply">적용</string>
     <string name="ok">확인</string>
 
     <string name="widget_description">올해를 하루 한 칸씩 채워 가는 도트 그리드</string>
 
     <string name="memo_hint">How was today?</string>
     <string name="memo_future_locked">미래 날짜 메모는 달력에서 작성할 수 있어요</string>
+
+    <string name="back">뒤로</string>
+    <string name="close">닫기</string>
+    <string name="detail_saving">저장 중</string>
+    <string name="detail_saved">저장됨</string>
+    <string name="detail_day_of_year">%1$d / %2$d</string>
+    <string name="detail_char_count">%1$d자</string>
+    <string name="detail_clear">기록 지우기</string>
+    <string name="detail_clear_confirm">이 날의 기록을 모두 지울까요?</string>
+
+    <string name="special_search">검색</string>
+    <string name="special_search_hint">이름으로 찾기</string>
+    <string name="special_no_result">찾는 날이 없어요</string>
+    <string name="special_past">지난 날</string>
+    <string name="special_year_header">%1$d년</string>
+    <string name="special_today">오늘</string>
+    <string name="special_dday">D-%1$d</string>
+
+    <string name="print_title">기록 출력</string>
+    <string name="print_scope_year">1년 전체</string>
+    <string name="print_scope_month">월</string>
+    <string name="print_scope_week">주</string>
+    <string name="print_previous">이전</string>
+    <string name="print_next">다음</string>
+    <string name="print_week_range">%1$d월 %2$d일 – %3$d월 %4$d일</string>
+    <string name="print_summary">총 %1$d쪽</string>
+    <string name="print_summary_with_month">총 %1$d쪽 · 월간 %2$d쪽 + 주간 %3$d쪽</string>
+    <string name="print_note">가로 A4 기준, 주간 쪽은 한 쪽에 두 주씩 표로 나와요. 인쇄 화면에서 PDF로 저장할 수도 있어요.</string>
+    <string name="print_action">출력하기</string>
+    <string name="print_job_name">%1$s %2$s</string>
+
+    <string name="more">더보기</string>
+    <string name="calendar_today">오늘</string>
+    <string name="calendar_more_items">+%1$d</string>
+    <string name="calendar_agenda_date">%1$d월 %2$d일</string>
+    <string name="calendar_show_device_events">휴대폰 일정 표시</string>
+    <string name="calendar_device_events_hint">휴대폰 캘린더 일정도 함께 보기</string>
+    <string name="calendar_permission_denied">캘린더 권한이 있어야 휴대폰 일정을 쓸 수 있어요</string>
+    <string name="calendar_open_settings">설정</string>
+    <string name="agenda_special">특별한 날</string>
+    <string name="agenda_special_yearly">특별한 날 · 매년</string>
+    <string name="agenda_untitled">(제목 없음)</string>
+    <string name="agenda_record">기록</string>
+    <string name="agenda_all_day">종일</string>
+    <string name="agenda_continues">이어짐</string>
+
+    <string name="export_title">휴대폰 캘린더로 내보내기</string>
+    <string name="export_loading">캘린더를 불러오는 중…</string>
+    <string name="export_no_calendar">일정을 추가할 수 있는 캘린더가 없어요. 휴대폰 설정에서 Google 계정 등 캘린더 계정을 추가해 주세요.</string>
+    <string name="export_choose_calendar">내보낼 캘린더</string>
+    <string name="export_items">내보낼 항목</string>
+    <string name="export_special_days">특별한 날 (매년 반복 포함)</string>
+    <string name="export_memos">기록</string>
+    <string name="export_note">종일 일정으로 들어가요. 이미 내보낸 항목은 새로 만들지 않고 고치며, 이후 앱에서 수정·삭제하면 캘린더에도 반영돼요.</string>
+    <string name="export_action">내보내기</string>
+    <string name="export_done">%1$d개를 휴대폰 캘린더로 내보냈어요</string>
+    <string name="export_partial">%1$d개를 내보냈고 %2$d개는 실패했어요</string>
+
+    <string name="backup_section">데이터 백업</string>
+    <string name="backup_section_body">기록은 이 휴대폰에만 저장돼요. 앱을 삭제하거나 데이터를 지우기 전에 백업 파일을 만들어 두세요.</string>
+    <string name="backup_last">마지막 백업 %1$s</string>
+    <string name="backup_never">아직 백업한 적 없어요</string>
+    <string name="backup_create">백업 파일 만들기</string>
+    <string name="restore_action">백업에서 복원</string>
+    <string name="backup_how_link">백업 방법 자세히 보기</string>
+    <string name="backup_done">백업 파일을 저장했어요</string>
+    <string name="backup_failed">백업 파일을 저장하지 못했어요</string>
+    <string name="restore_done">기록 %1$d개, 특별한 날 %2$d개를 복원했어요</string>
+    <string name="restore_failed">이 앱의 백업 파일이 아니거나 읽을 수 없어요</string>
+    <string name="backup_notice_title">기록을 백업해 두세요</string>
+    <string name="backup_notice_title_clear">데이터를 지우기 전에</string>
+    <string name="backup_notice_body">앱을 삭제하거나 \'저장공간 삭제(데이터 삭제)\'를 하면 이 휴대폰에 저장된 기록과 특별한 날이 모두 사라지고 되돌릴 수 없어요.</string>
+    <string name="backup_notice_how">백업하는 방법</string>
+    <string name="backup_way_file">백업 파일 만들기: 파일을 Google Drive나 내 파일에 저장해 두면, 앱을 다시 설치한 뒤 설정 &gt; 데이터 백업에서 복원할 수 있어요.</string>
+    <string name="backup_way_google">Google 자동 백업: 휴대폰 설정 &gt; Google &gt; 백업이 켜져 있으면 같은 계정으로 다시 설치할 때 자동으로 복원돼요.</string>
+    <string name="backup_way_keep">앱을 삭제할 때 \'앱 데이터 유지\'가 보이면 선택하세요. 다시 설치하면 기록이 그대로 남아 있어요. (Android 10 이상, 휴대폰에 따라 다름)</string>
+    <string name="backup_later">나중에</string>
+    <string name="backup_clear_all">모든 데이터 삭제</string>
+    <string name="backup_clear_confirm_title">모든 기록을 지울까요?</string>
+    <string name="backup_clear_confirm_body">기록, 특별한 날, 테마 설정이 모두 지워지고 되돌릴 수 없어요.</string>
 </resources>

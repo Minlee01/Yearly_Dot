@@ -1,6 +1,7 @@
 package com.example.yearlydot.ui.settings
 
 import android.content.res.Configuration
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -11,16 +12,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -39,38 +44,68 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.yearlydot.R
+import com.example.yearlydot.data.model.DEFAULT_SPECIAL_BORDER_COLOR
 import com.example.yearlydot.data.model.ThemeColors
 import com.example.yearlydot.ui.components.ColorPicker
+import com.example.yearlydot.ui.backup.BackupSection
 import com.example.yearlydot.ui.components.DotCell
 import com.example.yearlydot.ui.theme.YearlyDotTheme
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)) {
-    val themeColors by viewModel.themeColors.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    // 적용하지 않은 채 설정 탭을 떠나거나 앱을 내리면 편집 중인 조합은 버린다(화면 회전은 제외)
+    val activity = LocalActivity.current
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (activity?.isChangingConfigurations != true) viewModel.cancel()
+    }
 
     SettingsContent(
-        themeColors = themeColors,
-        onPresetClick = viewModel::applyPreset,
-        onColorChange = viewModel::setColor
+        uiState = uiState,
+        onPresetClick = viewModel::selectPreset,
+        onRecentClick = viewModel::selectRecent,
+        onColorChange = viewModel::setColor,
+        onApply = viewModel::apply,
+        onCancel = viewModel::cancel,
+        footer = {
+            SectionTitle(stringResource(R.string.backup_section))
+            BackupSection()
+        }
     )
 }
 
-/** @param initiallyExpanded 처음에 팔레트를 펼쳐 둘 칸 색(미리보기용) */
+/** @param initiallyExpanded 처음에 컬러 휠을 펼쳐 둘 칸 색(미리보기용) */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsContent(
-    themeColors: ThemeColors?,
+    uiState: SettingsUiState?,
     onPresetClick: (ThemePreset) -> Unit,
+    onRecentClick: (ThemeColors) -> Unit,
     onColorChange: (ColorSlot, Int) -> Unit,
-    initiallyExpanded: ColorSlot? = null
+    onApply: () -> Unit,
+    onCancel: () -> Unit,
+    initiallyExpanded: ColorSlot? = null,
+    footer: @Composable () -> Unit = {}
 ) {
     var expandedSlot by rememberSaveable { mutableStateOf(initiallyExpanded) }
 
-    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.tab_settings)) }) }) { padding ->
-        val colors = themeColors ?: return@Scaffold
+    Scaffold(
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.tab_settings)) }) },
+        // 색을 바꾸면 미리보기로 확인한 뒤 여기서 적용한다
+        bottomBar = {
+            AnimatedVisibility(visible = uiState?.hasChanges == true) {
+                ApplyBar(onApply = onApply, onCancel = onCancel)
+            }
+        }
+    ) { padding ->
+        val state = uiState ?: return@Scaffold
+        val colors = state.colors
         Column(
             modifier = Modifier
                 .padding(padding)
@@ -89,11 +124,34 @@ fun SettingsContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ThemePresets.forEach { preset ->
-                    PresetCard(
-                        preset = preset,
+                    val name = stringResource(preset.name)
+                    ThemeCard(
+                        colors = preset.colors,
+                        label = name,
+                        description = name,
                         isSelected = colors.presetId == preset.id,
                         onClick = { onPresetClick(preset) }
                     )
+                }
+            }
+
+            if (state.recentThemes.isNotEmpty()) {
+                SectionTitle(stringResource(R.string.settings_recent))
+                Row(
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    state.recentThemes.forEachIndexed { index, recent ->
+                        ThemeCard(
+                            colors = recent,
+                            label = null,
+                            description = stringResource(R.string.settings_recent_item, index + 1),
+                            isSelected = colors.presetId == null && colors == recent,
+                            onClick = { onRecentClick(recent) }
+                        )
+                    }
                 }
             }
 
@@ -107,6 +165,7 @@ fun SettingsContent(
                     onSelect = { onColorChange(slot, it) }
                 )
             }
+            footer()
         }
     }
 }
@@ -136,7 +195,7 @@ private fun ThemePreview(colors: ThemeColors, modifier: Modifier = Modifier) {
                     DotCell(
                         filled = index <= PREVIEW_TODAY,
                         isToday = index == PREVIEW_TODAY,
-                        specialBorder = colors.specialBorder.takeIf { index == PREVIEW_SPECIAL },
+                        specialBorder = DEFAULT_SPECIAL_BORDER_COLOR.takeIf { index == PREVIEW_SPECIAL },
                         colors = colors,
                         modifier = Modifier.weight(1f)
                     )
@@ -147,7 +206,29 @@ private fun ThemePreview(colors: ThemeColors, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PresetCard(preset: ThemePreset, isSelected: Boolean, onClick: () -> Unit) {
+private fun ApplyBar(onApply: () -> Unit, onCancel: () -> Unit) {
+    Surface(tonalElevation = 3.dp) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+        ) {
+            OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+            Button(onClick = onApply) { Text(stringResource(R.string.apply)) }
+        }
+    }
+}
+
+/** 프리셋·최근 조합 카드. [label]이 없으면 색 점만 보여 준다 */
+@Composable
+private fun ThemeCard(
+    colors: ThemeColors,
+    label: String?,
+    description: String,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
     OutlinedCard(
         onClick = onClick,
         border = if (isSelected) {
@@ -155,7 +236,10 @@ private fun PresetCard(preset: ThemePreset, isSelected: Boolean, onClick: () -> 
         } else {
             BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         },
-        modifier = Modifier.semantics { selected = isSelected }
+        modifier = Modifier.semantics {
+            selected = isSelected
+            contentDescription = description
+        }
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -163,9 +247,9 @@ private fun PresetCard(preset: ThemePreset, isSelected: Boolean, onClick: () -> 
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                ColorSlot.entries.forEach { slot -> ColorDot(slot.get(preset.colors), size = 16) }
+                ColorSlot.entries.forEach { slot -> ColorDot(slot.get(colors), size = 16) }
             }
-            Text(stringResource(preset.name), style = MaterialTheme.typography.labelLarge)
+            if (label != null) Text(label, style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -212,9 +296,19 @@ private fun ColorDot(color: Int, size: Int) {
 private fun SettingsContentPreview() {
     YearlyDotTheme(dynamicColor = false) {
         SettingsContent(
-            themeColors = ThemePresets[1].colors,
+            uiState = SettingsUiState(
+                colors = ThemePresets[1].colors,
+                hasChanges = true,
+                recentThemes = listOf(
+                    ThemePresets[2].colors.copy(presetId = null),
+                    ThemePresets[3].colors.copy(presetId = null)
+                )
+            ),
             onPresetClick = {},
+            onRecentClick = {},
             onColorChange = { _, _ -> },
+            onApply = {},
+            onCancel = {},
             initiallyExpanded = ColorSlot.Filled
         )
     }

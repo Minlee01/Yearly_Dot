@@ -74,7 +74,11 @@ fun HomeContent(uiState: HomeUiState?, onDayClick: (LocalDate) -> Unit) {
                 today = state.today,
                 colors = state.colors,
                 specialBorders = state.specialBorders,
-                onDayClick = onDayClick
+                onDayClick = onDayClick,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(bottom = 16.dp)
             )
         }
     }

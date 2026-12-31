@@ -18,6 +18,18 @@ interface SpecialDayDao {
     @Query("SELECT * FROM special_day WHERE date BETWEEN :start AND :end OR repeatYearly = 1 ORDER BY date")
     fun observeInRangeOrRepeating(start: LocalDate, end: LocalDate): Flow<List<SpecialDay>>
 
+    @Query("SELECT * FROM special_day ORDER BY date")
+    suspend fun getAll(): List<SpecialDay>
+
+    @Query("SELECT COUNT(*) FROM special_day")
+    suspend fun count(): Int
+
+    @Query("SELECT calendarEventId FROM special_day WHERE calendarEventId IS NOT NULL")
+    fun observeCalendarEventIds(): Flow<List<Long>>
+
+    @Query("UPDATE special_day SET calendarEventId = :eventId WHERE id = :id")
+    suspend fun setCalendarEventId(id: Long, eventId: Long?)
+
     @Query("SELECT * FROM special_day WHERE id = :id")
     suspend fun get(id: Long): SpecialDay?
 

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
@@ -49,7 +50,7 @@ class YearGridWidget : GlanceAppWidget() {
             container.themeRepository.themeColors,
             container.dayRepository.observeSpecialDaysInYear(today.year)
         ) { colors, specialDays ->
-            WidgetData(colors, specialBorderColors(specialDays, colors.specialBorder))
+            WidgetData(colors, specialBorderColors(specialDays))
         }
         val initial = data.first()
 
@@ -80,19 +81,20 @@ private fun YearGridContent(today: LocalDate, colors: ThemeColors, specialBorder
         progress.percent
     )
 
+    val padding = widgetPadding(size)
+
     val bitmap = remember(size, today, colors, specialBorders) {
         GridBitmapRenderer.render(
             today = today,
             colors = colors,
             specialBorders = specialBorders,
-            widthPx = ((size.width - PADDING * 2).value * density).toInt(),
-            heightPx = ((size.height - PADDING * 2).value * density).toInt()
+            widthPx = ((size.width - padding * 2).value * density).toInt(),
+            heightPx = ((size.height - padding * 2).value * density).toInt()
         )
     }
 
-    // 위젯 탭 → 앱의 오늘 상세 화면(FR-06)
-    val openToday = Intent(context, MainActivity::class.java)
-        .putExtra(MainActivity.EXTRA_DATE, today.toString())
+    // 위젯 탭 → 앱 홈 화면. 이전에 보던 화면(상세 등)이 남지 않도록 태스크를 새로 시작한다
+    val openHome = Intent(context, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
 
     Box(
@@ -101,8 +103,8 @@ private fun YearGridContent(today: LocalDate, colors: ThemeColors, specialBorder
             .appWidgetBackground()
             .cornerRadius(16.dp)
             .background(GlanceTheme.colors.widgetBackground)
-            .padding(PADDING)
-            .clickable(actionStartActivity(openToday))
+            .padding(padding)
+            .clickable(actionStartActivity(openHome))
     ) {
         Image(
             provider = ImageProvider(bitmap),
@@ -113,10 +115,15 @@ private fun YearGridContent(today: LocalDate, colors: ThemeColors, specialBorder
     }
 }
 
-internal val PADDING = 16.dp
+// 1×1처럼 작은 위젯은 여백을 줄여 칸이 들어갈 자리를 확보한다
+internal fun widgetPadding(size: DpSize): Dp =
+    if (minOf(size.width, size.height) < 100.dp) 6.dp else 16.dp
 
-// Responsive 크기 구간(GridBitmapPreview에서도 쓴다)
+// Responsive 크기 구간(GridBitmapPreview에서도 쓴다). 1×1, 2×1, 1×2까지 줄일 수 있다
 internal val WIDGET_SIZES = setOf(
+    DpSize(50.dp, 50.dp),
+    DpSize(110.dp, 50.dp),
+    DpSize(50.dp, 110.dp),
     DpSize(110.dp, 110.dp),
     DpSize(250.dp, 110.dp),
     DpSize(180.dp, 180.dp),

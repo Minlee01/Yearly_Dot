@@ -8,11 +8,14 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.yearlydot.YearDotsApp
+import com.example.yearlydot.data.calendar.DeviceCalendarInfo
+import com.example.yearlydot.data.calendar.DeviceEvent
 import com.example.yearlydot.data.model.SpecialDay
 import com.example.yearlydot.data.model.ThemeColors
+import com.example.yearlydot.data.repository.CalendarRepository
 import com.example.yearlydot.data.repository.DayRepository
+import com.example.yearlydot.data.repository.ExportResult
 import com.example.yearlydot.data.repository.ThemeRepository
-import com.example.yearlydot.data.repository.specialBorderColors
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -21,6 +24,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -33,27 +37,34 @@ data class CalendarUiState(
     val today: LocalDate,
     val firstDayOfWeek: DayOfWeek,
     val days: List<LocalDate>,
-    val memoDates: Set<LocalDate>,
-    val specialBorders: Map<LocalDate, Int>,
-    val colors: ThemeColors
+    val memos: Map<LocalDate, String>,
+    val specialDays: Map<LocalDate, List<SpecialDay>>,
+    val deviceEvents: Map<LocalDate, List<DeviceEvent>>,
+    val colors: ThemeColors,
+    val showDeviceEvents: Boolean
 )
 
-/** 달력에서 고른 날의 기록 미리보기. 편집은 상세 화면에서만 한다. */
+/** 달력에서 고른 날의 일정·기록. 기록 편집은 상세 화면에서만 한다. */
 data class SelectedDayState(
     val date: LocalDate,
     val memo: String,
-    val specialDays: List<SpecialDay>
+    val specialDays: List<SpecialDay>,
+    val events: List<DeviceEvent> = emptyList()
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CalendarViewModel(
     private val savedStateHandle: SavedStateHandle,
     dayRepository: DayRepository,
-    themeRepository: ThemeRepository
+    themeRepository: ThemeRepository,
+    private val calendarRepository: CalendarRepository
 ) : ViewModel() {
 
     private val firstDayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
     private val today = MutableStateFlow(LocalDate.now())
+
+    // 화면에 돌아올 때마다 올려서 휴대폰 일정을 다시 읽는다(권한이 바뀌었을 수 있음)
+    private val refresh = MutableStateFlow(0)
 
     // 프로세스가 종료됐다 복원돼도 보던 달을 유지한다
     private val month: StateFlow<YearMonth> = savedStateHandle
@@ -71,9 +82,10 @@ class CalendarViewModel(
         .flatMapLatest { date ->
             combine(
                 dayRepository.observeEntry(date),
-                dayRepository.observeSpecialDaysInRange(date, date)
-            ) { entry, specialDays ->
-                SelectedDayState(date, entry?.memo.orEmpty(), specialDays[date].orEmpty())
+                dayRepository.observeSpecialDaysInRange(date, date),
+                calendarRepository.observeDeviceEvents(date, date, refresh)
+            ) { entry, specialDays, events ->
+                SelectedDayState(date, entry?.memo.orEmpty(), specialDays[date].orEmpty(), events[date].orEmpty())
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -82,18 +94,22 @@ class CalendarViewModel(
         .flatMapLatest { (month, today) ->
             val days = calendarDays(month, firstDayOfWeek)
             combine(
-                dayRepository.observeMemoDates(days.first(), days.last()),
+                dayRepository.observeMemos(days.first(), days.last()),
                 dayRepository.observeSpecialDaysInRange(days.first(), days.last()),
-                themeRepository.themeColors
-            ) { memoDates, specialDays, colors ->
+                calendarRepository.observeDeviceEvents(days.first(), days.last(), refresh),
+                themeRepository.themeColors,
+                calendarRepository.showDeviceEvents
+            ) { memos, specialDays, events, colors, showEvents ->
                 CalendarUiState(
                     month = month,
                     today = today,
                     firstDayOfWeek = firstDayOfWeek,
                     days = days,
-                    memoDates = memoDates,
-                    specialBorders = specialBorderColors(specialDays, colors.specialBorder),
-                    colors = colors
+                    memos = memos,
+                    specialDays = specialDays,
+                    deviceEvents = events,
+                    colors = colors,
+                    showDeviceEvents = showEvents && calendarRepository.canRead()
                 )
             }
         }
@@ -103,13 +119,34 @@ class CalendarViewModel(
 
     fun showNextMonth() = moveMonth(1)
 
+    fun showToday() {
+        val now = LocalDate.now()
+        savedStateHandle[KEY_MONTH] = YearMonth.from(now).toString()
+        selectDate(now)
+    }
+
     fun selectDate(date: LocalDate) {
         savedStateHandle[KEY_SELECTED] = date.toString()
     }
 
     fun refreshToday() {
         today.value = LocalDate.now()
+        refresh.value++
     }
+
+    // ── 휴대폰 캘린더 ─────────────────────────────────────────
+
+    fun setShowDeviceEvents(show: Boolean) {
+        viewModelScope.launch { calendarRepository.setShowDeviceEvents(show) }
+        refresh.value++
+    }
+
+    suspend fun writableCalendars(): List<DeviceCalendarInfo> = calendarRepository.writableCalendars()
+
+    suspend fun lastExportCalendarId(): Long? = calendarRepository.lastExportCalendarId()
+
+    suspend fun export(calendarId: Long, includeSpecialDays: Boolean, includeMemos: Boolean): ExportResult =
+        calendarRepository.export(calendarId, includeSpecialDays, includeMemos)
 
     private fun moveMonth(offset: Long) {
         savedStateHandle[KEY_MONTH] = month.value.plusMonths(offset).toString()
@@ -122,7 +159,12 @@ class CalendarViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as YearDotsApp).container
-                CalendarViewModel(createSavedStateHandle(), container.dayRepository, container.themeRepository)
+                CalendarViewModel(
+                    createSavedStateHandle(),
+                    container.dayRepository,
+                    container.themeRepository,
+                    container.calendarRepository
+                )
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.example.yearlydot.ui
 
+import com.example.yearlydot.data.model.DEFAULT_SPECIAL_BORDER_COLOR
 import com.example.yearlydot.data.model.SpecialDay
 import com.example.yearlydot.data.model.ThemeColors
 import java.time.LocalDate
@@ -18,7 +19,7 @@ internal object PreviewSamples {
     )
 
     val specialBorders: Map<LocalDate, Int> =
-        specialDays.associate { it.date to (it.colorArgb ?: colors.specialBorder) }
+        specialDays.associate { it.date to (it.colorArgb ?: DEFAULT_SPECIAL_BORDER_COLOR) }
 
     val memoDates: Set<LocalDate> = setOf(
         today.minusDays(1),

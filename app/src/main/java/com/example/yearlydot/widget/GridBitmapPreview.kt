@@ -52,22 +52,23 @@ private fun YearGridWidgetPreview() {
 @Composable
 private fun WidgetFrame(size: DpSize) {
     val density = LocalDensity.current.density
+    val padding = widgetPadding(size)
     val bitmap = remember(size) {
         GridBitmapRenderer.render(
             today = PreviewSamples.today,
             colors = PreviewSamples.colors,
             specialBorders = PreviewSamples.specialBorders,
-            widthPx = ((size.width - PADDING * 2).value * density).toInt(),
-            heightPx = ((size.height - PADDING * 2).value * density).toInt()
+            widthPx = ((size.width - padding * 2).value * density).toInt(),
+            heightPx = ((size.height - padding * 2).value * density).toInt()
         )
     }
-    // YearGridContent와 같은 구조: 둥근 배경 → PADDING → 영역을 채우는 비트맵
+    // YearGridContent와 같은 구조: 둥근 배경 → 여백 → 영역을 채우는 비트맵
     Box(
         modifier = Modifier
             .size(size)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(PADDING)
+            .padding(padding)
     ) {
         Image(
             bitmap = bitmap.asImageBitmap(),
