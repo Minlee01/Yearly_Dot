@@ -6,9 +6,11 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-// 릴리스 서명 정보는 커밋하지 않는 keystore.properties(.gitignore 대상)에서 읽는다
+// 릴리스 서명 키와 비밀번호는 프로젝트 밖(사용자 폴더)에 둔다. 프로젝트를 압축·공유해도 키가 따라가지 않게.
+// 기본 위치: ~/.android-signing/yearlydot/keystore.properties (환경변수 YEARLYDOT_SIGNING_DIR로 바꿀 수 있음)
+val signingDir = file(System.getenv("YEARLYDOT_SIGNING_DIR") ?: "${System.getProperty("user.home")}/.android-signing/yearlydot")
 val keystoreProps = Properties().apply {
-    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    signingDir.resolve("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
 android {
@@ -30,7 +32,7 @@ android {
     signingConfigs {
         if (keystoreProps.isNotEmpty()) {
             create("release") {
-                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storeFile = signingDir.resolve(keystoreProps.getProperty("storeFile"))
                 storePassword = keystoreProps.getProperty("storePassword")
                 keyAlias = keystoreProps.getProperty("keyAlias")
                 keyPassword = keystoreProps.getProperty("keyPassword")
