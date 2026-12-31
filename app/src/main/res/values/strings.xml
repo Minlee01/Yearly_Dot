@@ -64,6 +64,13 @@
     <string name="detail_clear">기록 지우기</string>
     <string name="detail_clear_confirm">이 날의 기록을 모두 지울까요?</string>
 
+    <string name="special_add_to_calendar">휴대폰 캘린더에도 추가</string>
+    <string name="special_calendar_hint">켜면 휴대폰 캘린더에 종일 일정으로 들어가요</string>
+    <string name="special_calendar_linked_hint">캘린더와 연결됨 · 여기서 고치거나 지우면 캘린더에도 반영돼요</string>
+    <string name="special_calendar_unlink_hint">저장하면 휴대폰 캘린더에서 이 일정이 지워져요</string>
+    <string name="special_calendar_added">휴대폰 캘린더에도 추가했어요</string>
+    <string name="special_calendar_removed">휴대폰 캘린더에서 뺐어요</string>
+    <string name="special_calendar_failed">휴대폰 캘린더에 추가하지 못했어요</string>
     <string name="special_search">검색</string>
     <string name="special_search_hint">이름으로 찾기</string>
     <string name="special_no_result">찾는 날이 없어요</string>
@@ -93,10 +100,16 @@
     <string name="calendar_device_events_hint">휴대폰 캘린더 일정도 함께 보기</string>
     <string name="calendar_permission_denied">캘린더 권한이 있어야 휴대폰 일정을 쓸 수 있어요</string>
     <string name="calendar_open_settings">설정</string>
+    <string name="legend_special">특별한 날</string>
+    <string name="legend_event">휴대폰 일정</string>
+    <string name="legend_record">기록</string>
     <string name="agenda_special">특별한 날</string>
     <string name="agenda_special_yearly">특별한 날 · 매년</string>
     <string name="agenda_untitled">(제목 없음)</string>
     <string name="agenda_record">기록</string>
+    <string name="agenda_open_in_calendar">캘린더 앱에서 열기</string>
+    <string name="agenda_add_device_event">휴대폰 캘린더에 일정 추가</string>
+    <string name="calendar_app_missing">일정을 열 수 있는 캘린더 앱이 없어요</string>
     <string name="agenda_all_day">종일</string>
     <string name="agenda_continues">이어짐</string>
 

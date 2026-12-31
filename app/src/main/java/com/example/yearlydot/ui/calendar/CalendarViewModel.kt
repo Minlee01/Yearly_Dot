@@ -85,7 +85,8 @@ class CalendarViewModel(
                 dayRepository.observeSpecialDaysInRange(date, date),
                 calendarRepository.observeDeviceEvents(date, date, refresh)
             ) { entry, specialDays, events ->
-                SelectedDayState(date, entry?.memo.orEmpty(), specialDays[date].orEmpty(), events[date].orEmpty())
+                val visibleEvents = events.withoutSpecialDayDuplicates(specialDays)
+                SelectedDayState(date, entry?.memo.orEmpty(), specialDays[date].orEmpty(), visibleEvents[date].orEmpty())
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -107,7 +108,8 @@ class CalendarViewModel(
                     days = days,
                     memos = memos,
                     specialDays = specialDays,
-                    deviceEvents = events,
+                    // 앱 특별한 날과 이름이 같은 휴대폰 일정은 숨긴다
+                    deviceEvents = events.withoutSpecialDayDuplicates(specialDays),
                     colors = colors,
                     showDeviceEvents = showEvents && calendarRepository.canRead()
                 )

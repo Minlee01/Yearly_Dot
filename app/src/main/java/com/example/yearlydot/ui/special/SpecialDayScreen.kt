@@ -1,7 +1,17 @@
 package com.example.yearlydot.ui.special
 
 import android.content.res.Configuration
+import android.Manifest
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.platform.LocalContext
+import com.example.yearlydot.data.calendar.DeviceCalendarInfo
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -94,17 +104,45 @@ fun SpecialDayScreen(viewModel: SpecialDayViewModel = viewModel(factory = Specia
         onPauseOrDispose { }
     }
 
+    val context = LocalContext.current
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { snackbar.showSnackbar(context.getString(it)) }
+    }
+
+    // "휴대폰 캘린더에도 추가"를 켤 때만 권한을 묻는다(필요한 순간에 요청)
+    val permissionDenied = stringResource(R.string.calendar_permission_denied)
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.all { it }) {
+            viewModel.enableCalendar()
+        } else {
+            // 시트가 열려 있어 스낵바가 가려지므로 토스트로 알린다
+            Toast.makeText(context, permissionDenied, Toast.LENGTH_LONG).show()
+        }
+    }
+
     SpecialDayContent(
         specialDays = specialDays,
         today = today,
         defaultBorder = DEFAULT_SPECIAL_BORDER_COLOR,
         onAdd = viewModel::startAdd,
-        onEdit = viewModel::startEdit
+        onEdit = viewModel::startEdit,
+        snackbar = snackbar
     )
 
     viewModel.draft?.let { draft ->
         SpecialDayEditorSheet(
             draft = draft,
+            calendars = viewModel.calendars,
+            onToggleCalendar = { on ->
+                when {
+                    !on -> viewModel.disableCalendar()
+                    viewModel.canWriteCalendar() -> viewModel.enableCalendar()
+                    else -> permissionLauncher.launch(
+                        arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+                    )
+                }
+            },
             onChange = viewModel::updateDraft,
             onSave = viewModel::saveDraft,
             onDelete = viewModel::deleteDraft,
@@ -124,7 +162,8 @@ fun SpecialDayContent(
     today: LocalDate,
     defaultBorder: Int,
     onAdd: () -> Unit,
-    onEdit: (SpecialDay) -> Unit
+    onEdit: (SpecialDay) -> Unit,
+    snackbar: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -134,6 +173,7 @@ fun SpecialDayContent(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = {
@@ -327,6 +367,8 @@ private fun SpecialDayItem(row: SpecialDayRow, borderColor: Int, onClick: () -> 
 @Composable
 private fun SpecialDayEditorSheet(
     draft: SpecialDayDraft,
+    calendars: List<DeviceCalendarInfo>?,
+    onToggleCalendar: (Boolean) -> Unit,
     onChange: ((SpecialDayDraft) -> SpecialDayDraft) -> Unit,
     onSave: () -> Unit,
     onDelete: () -> Unit,
@@ -340,6 +382,8 @@ private fun SpecialDayEditorSheet(
     ) {
         SpecialDayEditor(
             draft = draft,
+            calendars = calendars,
+            onToggleCalendar = onToggleCalendar,
             onChange = onChange,
             onPickDate = { showDatePicker = true },
             onSave = onSave,
@@ -377,6 +421,8 @@ private fun SpecialDayEditorSheet(
 @Composable
 private fun SpecialDayEditor(
     draft: SpecialDayDraft,
+    calendars: List<DeviceCalendarInfo>?,
+    onToggleCalendar: (Boolean) -> Unit,
     onChange: ((SpecialDayDraft) -> SpecialDayDraft) -> Unit,
     onPickDate: () -> Unit,
     onSave: () -> Unit,
@@ -415,6 +461,12 @@ private fun SpecialDayEditor(
             Text(stringResource(R.string.special_repeat), modifier = Modifier.weight(1f))
             Switch(checked = draft.repeatYearly, onCheckedChange = null)
         }
+        CalendarOption(
+            draft = draft,
+            calendars = calendars,
+            onToggle = onToggleCalendar,
+            onPickCalendar = { id -> onChange { it.copy(calendarId = id) } }
+        )
         Text(stringResource(R.string.special_color), style = MaterialTheme.typography.titleSmall)
         ColorPicker(
             selected = draft.colorArgb,
@@ -432,6 +484,112 @@ private fun SpecialDayEditor(
             }
         }
     }
+}
+
+/**
+ * "휴대폰 캘린더에도 추가" 스위치. 기본은 꺼져 있고, 켜면 넣을 캘린더를 고른다.
+ * 이미 연결된 날은 어디에 연결됐는지와 끄면 어떻게 되는지를 미리 알려 준다.
+ */
+@Composable
+private fun CalendarOption(
+    draft: SpecialDayDraft,
+    calendars: List<DeviceCalendarInfo>?,
+    onToggle: (Boolean) -> Unit,
+    onPickCalendar: (Long) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) { role = Role.Switch }
+                .clickable { onToggle(!draft.addToCalendar) }
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.special_add_to_calendar))
+                val hint = when {
+                    draft.linked && draft.addToCalendar -> R.string.special_calendar_linked_hint
+                    draft.linked -> R.string.special_calendar_unlink_hint
+                    else -> R.string.special_calendar_hint
+                }
+                Text(
+                    stringResource(hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (draft.linked && !draft.addToCalendar) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(checked = draft.addToCalendar, onCheckedChange = null)
+        }
+        // 새로 연결할 때만 캘린더를 고른다
+        if (draft.addToCalendar && !draft.linked) {
+            when {
+                calendars == null -> Text(
+                    stringResource(R.string.export_loading),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                calendars.isEmpty() -> Text(
+                    stringResource(R.string.export_no_calendar),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+                else -> CalendarPicker(calendars, draft.calendarId, onPickCalendar)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarPicker(calendars: List<DeviceCalendarInfo>, selectedId: Long?, onPick: (Long) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val selected = calendars.firstOrNull { it.id == selectedId }
+    Box {
+        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
+            selected?.let { CalendarColorDot(it.color) }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                selected?.name ?: stringResource(R.string.export_choose_calendar),
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            calendars.forEach { calendar ->
+                DropdownMenuItem(
+                    leadingIcon = { CalendarColorDot(calendar.color) },
+                    text = {
+                        Column {
+                            Text(calendar.name)
+                            if (calendar.accountName.isNotBlank() && calendar.accountName != calendar.name) {
+                                Text(
+                                    calendar.accountName,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    },
+                    onClick = {
+                        onPick(calendar.id)
+                        open = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarColorDot(color: Int) {
+    Box(
+        modifier = Modifier
+            .size(10.dp)
+            .background(Color(color or 0xFF000000.toInt()), CircleShape)
+    )
 }
 
 @Preview(name = "Light", showBackground = true)
@@ -464,7 +622,12 @@ private fun SpecialDayEditorPreview() {
     YearlyDotTheme(dynamicColor = false) {
         Surface {
             SpecialDayEditor(
-                draft = SpecialDayDraft(day.id, day.date, day.title, day.colorArgb ?: DEFAULT_SPECIAL_BORDER_COLOR, day.repeatYearly),
+                draft = SpecialDayDraft(
+                    day.id, day.date, day.title, day.colorArgb ?: DEFAULT_SPECIAL_BORDER_COLOR, day.repeatYearly,
+                    addToCalendar = true, calendarId = 1
+                ),
+                calendars = listOf(DeviceCalendarInfo(1, "개인", "me@example.com", 0xFF039BE5.toInt())),
+                onToggleCalendar = {},
                 onChange = {},
                 onPickDate = {},
                 onSave = {},

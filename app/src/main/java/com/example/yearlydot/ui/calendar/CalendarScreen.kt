@@ -13,9 +13,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -79,6 +81,7 @@ import com.example.yearlydot.data.model.DEFAULT_SPECIAL_BORDER_COLOR
 import com.example.yearlydot.data.model.SpecialDay
 import com.example.yearlydot.data.model.ThemeColors
 import com.example.yearlydot.ui.PreviewSamples
+import com.example.yearlydot.ui.components.readableOn
 import com.example.yearlydot.ui.print.PrintSheet
 import com.example.yearlydot.ui.theme.YearlyDotTheme
 import kotlinx.coroutines.launch
@@ -163,7 +166,10 @@ fun CalendarScreen(
             pending = PendingCalendarAction.Export
             permissionLauncher.launch(CALENDAR_PERMISSIONS)
         },
-        onPrint = { showPrint = true }
+        onPrint = { showPrint = true },
+        // 휴대폰 일정은 캘린더 앱에서 고친다. 돌아오면 변경이 자동으로 반영된다
+        onOpenEvent = { context.openDeviceEvent(it) },
+        onAddEvent = { context.addDeviceEvent(it) }
     )
 
     val month = uiState?.month
@@ -204,7 +210,9 @@ fun CalendarContent(
     onOpenRecord: (LocalDate) -> Unit,
     onToggleDeviceEvents: (Boolean) -> Unit,
     onExport: () -> Unit,
-    onPrint: () -> Unit
+    onPrint: () -> Unit,
+    onOpenEvent: (DeviceEvent) -> Unit = {},
+    onAddEvent: (LocalDate) -> Unit = {}
 ) {
     var menuOpen by remember { mutableStateOf(false) }
 
@@ -275,6 +283,8 @@ fun CalendarContent(
                             isToday = date == state.today,
                             isSelected = date == selectedDay?.date,
                             items = cellItems(state, date),
+                            specialColor = state.specialDays[date]?.firstOrNull()
+                                ?.let { Color(it.colorArgb ?: DEFAULT_SPECIAL_BORDER_COLOR) },
                             colors = state.colors,
                             onClick = { onDayClick(date) }
                         )
@@ -282,6 +292,7 @@ fun CalendarContent(
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            CalendarLegend(showDeviceEvents = state.showDeviceEvents, memoColor = Color(state.colors.filled))
 
             selectedDay?.let { day ->
                 DayAgenda(
@@ -289,7 +300,9 @@ fun CalendarContent(
                     colors = state.colors,
                     showDeviceEvents = state.showDeviceEvents,
                     onOpenRecord = { onOpenRecord(day.date) },
-                    onEnableDeviceEvents = { onToggleDeviceEvents(true) }
+                    onEnableDeviceEvents = { onToggleDeviceEvents(true) },
+                    onOpenEvent = onOpenEvent,
+                    onAddEvent = { onAddEvent(day.date) }
                 )
             }
         }
@@ -343,16 +356,21 @@ private fun RowScope.DayCell(
     isToday: Boolean,
     isSelected: Boolean,
     items: List<CellItem>,
+    specialColor: Color?,
     colors: ThemeColors,
     onClick: () -> Unit
 ) {
     val formatter = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
     val description = (listOf(date.format(formatter)) +
-        listOfNotNull(stringResource(R.string.grid_today).takeIf { isToday }) +
+        listOfNotNull(
+            stringResource(R.string.grid_today).takeIf { isToday },
+            stringResource(R.string.grid_special).takeIf { specialColor != null }
+        ) +
         items.map { it.label }).joinToString(", ")
 
     val todayColor = Color(colors.today)
-    // 넘치면 마지막 줄을 "+N"으로 바꾼다
+    val ring = specialColor?.readableOn(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface)
+    // 넘치면 마지막 줄을 "+N"으로 바꾼다. 특별한 날은 맨 앞에 있어 가장 나중까지 남는다
     val visible = if (items.size > MAX_CELL_ITEMS) items.take(MAX_CELL_ITEMS - 1) else items
     val hidden = items.size - visible.size
 
@@ -368,9 +386,12 @@ private fun RowScope.DayCell(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
+        // 날짜 숫자: 오늘은 채운 원, 특별한 날은 테두리 원(홈 그리드·위젯과 같은 표시 방식)
         Box(
             modifier = Modifier
-                .size(22.dp)
+                .size(24.dp)
+                .then(if (ring != null) Modifier.border(2.dp, ring, CircleShape) else Modifier)
+                .padding(if (ring != null) 2.5.dp else 1.dp)
                 .clip(CircleShape)
                 .background(if (isToday) todayColor else Color.Transparent),
             contentAlignment = Alignment.Center
@@ -378,7 +399,7 @@ private fun RowScope.DayCell(
             Text(
                 text = date.dayOfMonth.toString(),
                 fontSize = 12.sp,
-                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = if (isToday || ring != null) FontWeight.Bold else FontWeight.Normal,
                 color = if (isToday) contentColorFor(todayColor) else MaterialTheme.colorScheme.onSurface
             )
         }
@@ -393,35 +414,98 @@ private fun RowScope.DayCell(
     }
 }
 
+/**
+ * 칸 안 막대. 눈에 띄는 순서를 특별한 날 > 휴대폰 일정 > 기록으로 둔다.
+ * - 특별한 날: 색 띠 + 옅은 배경 + 굵은 글씨 (색이 옅어도 배경 대비 3:1 이상으로 보정)
+ * - 휴대폰 일정: 캘린더 색으로 채운 막대 (기본 캘린더 앱과 같은 모양)
+ * - 기록: 배경 없이 작은 점 + 흐린 글씨
+ * 색만으로 구분하지 않도록 모양(띠/채움/점)도 다르게 한다(NFR-07).
+ */
 @Composable
 private fun CellChip(item: CellItem) {
     val shape = RoundedCornerShape(3.dp)
-    val color = Color(item.color)
-    val modifier = Modifier
-        .fillMaxWidth()
-        .height(15.dp)
-        .clip(shape)
-        .then(
-            when (item.kind) {
-                CellItem.Kind.Event -> Modifier.background(color)
-                CellItem.Kind.Special -> Modifier.border(1.dp, color, shape)
-                CellItem.Kind.Memo -> Modifier.background(color.copy(alpha = 0.14f))
-            }
-        )
-        .padding(horizontal = 3.dp)
-    val textColor = when (item.kind) {
-        CellItem.Kind.Event -> contentColorFor(color)
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-    Box(modifier = modifier, contentAlignment = Alignment.CenterStart) {
+    val surface = MaterialTheme.colorScheme.surface
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val raw = Color(item.color)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(15.dp)
+            .clip(shape)
+            .then(
+                when (item.kind) {
+                    CellItem.Kind.Event -> Modifier.background(raw)
+                    CellItem.Kind.Special -> Modifier.background(raw.readableOn(surface, onSurface).copy(alpha = 0.16f))
+                    CellItem.Kind.Memo -> Modifier
+                }
+            )
+    ) {
+        when (item.kind) {
+            CellItem.Kind.Special -> Box(
+                Modifier
+                    .width(3.dp)
+                    .fillMaxHeight()
+                    .background(raw.readableOn(surface, onSurface))
+            )
+            CellItem.Kind.Memo -> Box(
+                Modifier
+                    .padding(start = 2.dp)
+                    .size(4.dp)
+                    .clip(CircleShape)
+                    .background(raw.readableOn(surface, onSurface))
+            )
+            CellItem.Kind.Event -> Unit
+        }
         Text(
             text = item.label,
             fontSize = 9.sp,
             lineHeight = 11.sp,
-            color = textColor,
+            fontWeight = if (item.kind == CellItem.Kind.Special) FontWeight.SemiBold else FontWeight.Normal,
+            color = when (item.kind) {
+                CellItem.Kind.Event -> contentColorFor(raw)
+                CellItem.Kind.Special -> onSurface
+                CellItem.Kind.Memo -> MaterialTheme.colorScheme.onSurfaceVariant
+            },
             maxLines = 1,
-            overflow = TextOverflow.Clip
+            overflow = TextOverflow.Clip,
+            modifier = Modifier.padding(horizontal = 3.dp)
         )
+    }
+}
+
+/** 표 아래 범례: 처음 보는 사람도 막대 모양의 뜻을 바로 알 수 있게 */
+@Composable
+private fun CalendarLegend(showDeviceEvents: Boolean, memoColor: Color) {
+    val surface = MaterialTheme.colorScheme.surface
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        LegendItem(stringResource(R.string.legend_special)) {
+            Box(Modifier.size(12.dp).border(2.dp, onSurface, CircleShape))
+        }
+        if (showDeviceEvents) {
+            LegendItem(stringResource(R.string.legend_event)) {
+                Box(Modifier.width(14.dp).height(8.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary))
+            }
+        }
+        LegendItem(stringResource(R.string.legend_record)) {
+            Box(Modifier.size(5.dp).clip(CircleShape).background(memoColor.readableOn(surface, onSurface)))
+        }
+    }
+}
+
+@Composable
+private fun LegendItem(label: String, marker: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        marker()
+        Spacer(Modifier.width(6.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -435,7 +519,9 @@ private fun DayAgenda(
     colors: ThemeColors,
     showDeviceEvents: Boolean,
     onOpenRecord: () -> Unit,
-    onEnableDeviceEvents: () -> Unit
+    onEnableDeviceEvents: () -> Unit,
+    onOpenEvent: (DeviceEvent) -> Unit,
+    onAddEvent: () -> Unit
 ) {
     val locale = Locale.getDefault()
     Column(
@@ -457,19 +543,40 @@ private fun DayAgenda(
             )
         }
 
+        // 특별한 날은 목록 맨 위에, 색 배경 카드로 다른 항목보다 먼저 보이게 한다
         day.specialDays.forEach { special ->
-            AgendaRow(
-                marker = { RingMarker(Color(special.colorArgb ?: DEFAULT_SPECIAL_BORDER_COLOR)) },
-                title = special.title,
-                subtitle = stringResource(if (special.repeatYearly) R.string.agenda_special_yearly else R.string.agenda_special)
-            )
+            val color = Color(special.colorArgb ?: DEFAULT_SPECIAL_BORDER_COLOR)
+                .readableOn(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(color.copy(alpha = 0.12f))
+                    .padding(horizontal = 0.dp, vertical = 10.dp)
+            ) {
+                AgendaRow(
+                    marker = { RingMarker(color) },
+                    title = special.title,
+                    subtitle = stringResource(if (special.repeatYearly) R.string.agenda_special_yearly else R.string.agenda_special),
+                    emphasized = true
+                )
+            }
         }
         day.events.forEach { event ->
             AgendaRow(
                 marker = { BarMarker(Color(event.color or 0xFF000000.toInt())) },
                 title = event.title.ifBlank { stringResource(R.string.agenda_untitled) },
-                subtitle = listOf(eventTime(event, day.date), event.calendarName).filter { it.isNotBlank() }.joinToString(" · ")
+                subtitle = listOf(eventTime(event, day.date), event.calendarName).filter { it.isNotBlank() }.joinToString(" · "),
+                onClick = { onOpenEvent(event) },
+                clickLabel = stringResource(R.string.agenda_open_in_calendar)
             )
+        }
+        if (showDeviceEvents) {
+            TextButton(onClick = onAddEvent, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.agenda_add_device_event))
+            }
         }
 
         // 기록: 있으면 앞부분을 보여 주고 누르면 상세로, 없으면 쓰러 가기
@@ -515,15 +622,50 @@ private fun DayAgenda(
 }
 
 @Composable
-private fun AgendaRow(marker: @Composable () -> Unit, title: String, subtitle: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun AgendaRow(
+    marker: @Composable () -> Unit,
+    title: String,
+    subtitle: String,
+    emphasized: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    clickLabel: String? = null
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClickLabel = clickLabel, onClick = onClick)
+                        .padding(vertical = 4.dp)
+                } else {
+                    Modifier
+                }
+            )
+    ) {
         Box(modifier = Modifier.width(16.dp), contentAlignment = Alignment.Center) { marker() }
         Spacer(Modifier.width(12.dp))
-        Column {
-            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
             if (subtitle.isNotEmpty()) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+        // 누를 수 있는 줄은 오른쪽 화살표로 "열린다"는 걸 보여 준다
+        if (onClick != null) {
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

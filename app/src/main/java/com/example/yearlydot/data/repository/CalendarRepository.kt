@@ -64,6 +64,23 @@ class CalendarRepository(
 
     suspend fun lastExportCalendarId(): Long? = appPrefs.exportCalendarId()
 
+    /** 특별한 날 하나를 [calendarId]에 일정으로 넣고 연결한다(편집 화면의 "휴대폰 캘린더에도 추가"). 성공하면 true */
+    suspend fun linkSpecialDay(dayId: Long, calendarId: Long): Boolean {
+        val day = specialDayDao.get(dayId) ?: return false
+        val eventId = deviceCalendar.upsertAllDayEvent(calendarId, day.calendarEventId, day.date, day.title, "", day.repeatYearly)
+            ?: return false
+        specialDayDao.setCalendarEventId(dayId, eventId)
+        appPrefs.setExportCalendarId(calendarId)
+        return true
+    }
+
+    /** 연결을 끊고 휴대폰 캘린더에서 그 일정을 지운다. 앱의 특별한 날은 그대로 둔다 */
+    suspend fun unlinkSpecialDay(dayId: Long) {
+        val day = specialDayDao.get(dayId) ?: return
+        day.calendarEventId?.let { deviceCalendar.deleteEvent(it) }
+        specialDayDao.setCalendarEventId(dayId, null)
+    }
+
     /**
      * 특별한 날(매년 반복 포함)·기록을 [calendarId]에 종일 일정으로 넣는다.
      * 이미 내보낸 항목은 새로 만들지 않고 그 일정을 고치므로 여러 번 눌러도 중복되지 않는다.
